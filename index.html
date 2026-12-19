@@ -108,7 +108,7 @@
     .struct { position: static; }
   }
 </style>
-<link rel="stylesheet" href="academy.css">
+<link rel="stylesheet" href="academy.css?v=motion1">
 </head>
 <body>
 <header>
@@ -164,7 +164,7 @@
     </div>
   </div>
 </footer>
-<script src="home.js"></script>
+<script src="home.js?v=motion1"></script>
 <script>
 const rub = n => new Intl.NumberFormat("ru-RU").format(n) + "\u00a0₽";
 
@@ -827,7 +827,7 @@ function render() {
 }
 initSiteNavigation(NAV);
 window.addEventListener("hashchange", render);
-if (!location.hash) location.hash = "#/";
+if (!location.hash) history.replaceState(null, "", "#/");
 render();
 </script>
 </body>

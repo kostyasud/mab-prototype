@@ -202,13 +202,104 @@ function homePage() {
   </div>`;
 }
 
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const riseEase = "cubic-bezier(.22, 1, .36, 1)";
+let firstView = true;
+let reveals;
+
 function scrollMode() {
-  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  return reduceMotion.matches ? "instant" : "smooth";
+}
+
+// Only the first viewport participates in loading. The rest stays lazy.
+function showIntro(home) {
+  const curtain = document.createElement("div");
+  curtain.className = "intro";
+  curtain.setAttribute("aria-hidden", "true");
+  curtain.innerHTML = `<div class="intro-mark">МАБ</div>
+    <div class="intro-count">${[1, 10, 10].map(last =>
+      `<span><i>${Array.from({length: last + 1}, (_, n) => n % 10).join("<br>")}</i></span>`
+    ).join("")}<em>%</em></div><div class="intro-progress"></div>`;
+  document.body.append(curtain);
+  const wheels = curtain.querySelectorAll("i");
+  const bar = curtain.querySelector(".intro-progress");
+  const resources = [
+    ...Array.from(home.querySelectorAll(".hero-art, .format img.cover"), image => image.decode()),
+    document.fonts.ready
+  ];
+  let ready = 0;
+  const loaded = () => ready++;
+  resources.forEach(resource => resource.then(loaded, loaded));
+
+  const start = performance.now();
+  const controller = new AbortController();
+  let frame;
+  const deadline = setTimeout(finish, 3200);
+  function finish() {
+    clearTimeout(deadline);
+    cancelAnimationFrame(frame);
+    controller.abort();
+    curtain.remove();
+  }
+  const options = {signal: controller.signal, passive: true};
+  for (const event of ["pointerdown", "touchstart", "wheel", "keydown", "hashchange", "pagehide"]) {
+    window.addEventListener(event, finish, options);
+  }
+  reduceMotion.addEventListener("change", finish, options);
+  curtain.addEventListener("animationend", finish, options);
+
+  function tick(now) {
+    const elapsed = Math.max(0, now - start);
+    const progress = Math.min(1, elapsed / 700, ready / resources.length);
+    const value = Math.floor(progress * 100);
+    wheels[0].style.transform = `translateY(-${Math.floor(value / 100)}em)`;
+    wheels[1].style.transform = `translateY(-${Math.floor(value / 10)}em)`;
+    wheels[2].style.transform = `translateY(-${(progress * 100) % 10}em)`;
+    bar.style.transform = `scaleX(${progress})`;
+    if (elapsed > 2100 || (progress === 1 && elapsed > 900)) {
+      curtain.classList.add("exit");
+    } else {
+      frame = requestAnimationFrame(tick);
+    }
+  }
+  frame = requestAnimationFrame(tick);
+}
+
+function revealHome(home) {
+  if (!("IntersectionObserver" in window)) return;
+  const observer = new IntersectionObserver(entries => {
+    let delay = 0;
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const node = entry.target;
+      observer.unobserve(node);
+      if (reduceMotion.matches || node.matches(":focus-within")) continue;
+      const photo = node.matches(".trip-photo, .halls");
+      const from = photo
+        ? {clipPath: "inset(0 0 42% round 16px)"}
+        : {opacity: 0, transform: "translateY(32px)"};
+      const to = photo
+        ? {clipPath: "inset(0 0 0 round 16px)"}
+        : {opacity: 1, transform: "translateY(0)"};
+      node.animate([from, to], {duration: 760, delay, easing: riseEase, fill: "backwards"});
+      delay = Math.min(210, delay + 70);
+    }
+  }, {rootMargin: "0px 0px -4% 0px"});
+  home.querySelectorAll(".format, .band .heading, .panel:not(.format), .copy, .trip-photo, .halls, .online .rows a, .visit .shell")
+    .forEach(node => observer.observe(node));
+  return observer;
 }
 
 function initHome() {
   const home = document.querySelector(".home");
+  reveals?.disconnect();
+  const enter = firstView;
+  firstView = false;
   if (!home) return;
+  if (!reduceMotion.matches) {
+    if (enter) showIntro(home);
+    reveals = revealHome(home);
+  }
   home.querySelectorAll("[data-section]").forEach(button => {
     button.addEventListener("click", () => {
       const section = document.getElementById(button.dataset.section);
